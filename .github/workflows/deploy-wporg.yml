@@ -1,0 +1,42 @@
+name: Deploy to WordPress.org
+
+on:
+    push:
+        tags:
+            - 'v*'
+    workflow_dispatch:
+
+jobs:
+    deploy:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check WordPress.org SVN secrets
+              id: check-secrets
+              env:
+                  SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+                  SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+              run: |
+                  if [ -n "$SVN_USERNAME" ] && [ -n "$SVN_PASSWORD" ]; then
+                    echo "ready=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "ready=false" >> "$GITHUB_OUTPUT"
+                    echo "::notice::SVN_USERNAME / SVN_PASSWORD secrets not configured; skipping deploy."
+                  fi
+            - uses: actions/checkout@v4
+              if: steps.check-secrets.outputs.ready == 'true'
+            - uses: actions/setup-node@v4
+              if: steps.check-secrets.outputs.ready == 'true'
+              with:
+                  node-version: '22'
+                  cache: 'npm'
+            - run: npm ci
+              if: steps.check-secrets.outputs.ready == 'true'
+            - run: npm run build
+              if: steps.check-secrets.outputs.ready == 'true'
+            - name: WordPress.org Plugin Deploy
+              if: steps.check-secrets.outputs.ready == 'true'
+              uses: 10up/action-wordpress-plugin-deploy@stable
+              env:
+                  SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+                  SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+                  SLUG: open-now-japan

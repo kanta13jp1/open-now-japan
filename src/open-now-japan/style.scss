@@ -1,0 +1,120 @@
+.onj-widget {
+	border: 1px solid #cbd5e1;
+	border-radius: 12px;
+	background: #f8fafc;
+	color: #0f172a;
+	padding: 16px;
+	margin: 16px 0;
+	font-size: 15px;
+	line-height: 1.5;
+
+	&.onj-is-compact {
+		display: inline-block;
+		padding: 8px 12px;
+		margin: 4px 0;
+	}
+}
+
+.onj-status-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 12px;
+}
+
+.onj-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 5px 12px;
+	border-radius: 999px;
+	font-weight: 700;
+	font-size: 14px;
+	letter-spacing: 0.01em;
+
+	&.onj-tone-open {
+		background: #dcfce7;
+		color: #14532d;
+		border: 1px solid #86efac;
+
+		.onj-dot {
+			background: #16a34a;
+		}
+	}
+
+	&.onj-tone-warning {
+		background: #fef3c7;
+		color: #78350f;
+		border: 1px solid #fcd34d;
+
+		.onj-dot {
+			background: #d97706;
+		}
+	}
+
+	&.onj-tone-closed {
+		background: #e2e8f0;
+		color: #334155;
+		border: 1px solid #cbd5e1;
+
+		.onj-dot {
+			background: #64748b;
+		}
+	}
+}
+
+.onj-dot {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	display: inline-block;
+}
+
+.onj-detail {
+	color: #334155;
+	font-weight: 500;
+}
+
+.onj-next-open {
+	margin: 8px 0 0;
+	font-size: 13px;
+	color: #475569;
+}
+
+.onj-notice {
+	margin: 10px 0 0;
+	padding: 8px 12px;
+	border-radius: 8px;
+	background: #eff6ff;
+	border: 1px solid #bfdbfe;
+	color: #1e3a8a;
+	font-size: 13px;
+}
+
+.onj-schedule-table {
+	width: 100%;
+	border-collapse: collapse;
+	margin-top: 12px;
+	font-size: 14px;
+	background: #fff;
+	border-radius: 8px;
+	overflow: hidden;
+
+	th,
+	td {
+		padding: 8px 12px;
+		border-bottom: 1px solid #e2e8f0;
+		text-align: left;
+	}
+
+	thead th {
+		background: #f1f5f9;
+		color: #334155;
+		font-weight: 600;
+	}
+
+	tr.onj-is-today {
+		background: #f0fdf4;
+		font-weight: 700;
+	}
+}

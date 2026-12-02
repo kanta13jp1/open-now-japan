@@ -1,0 +1,58 @@
+name: CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+    workflow_dispatch:
+
+jobs:
+    build-and-lint:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: 'npm'
+            - run: npm ci
+            - run: npm run lint:js
+            - run: npm run lint:css
+            - run: npm run build
+            - run: npm run plugin-zip
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: open-now-japan-zip
+                  path: open-now-japan.zip
+
+    php-lint-and-test:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.2'
+            - name: PHP syntax check
+              run: find . -path ./node_modules -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
+            - name: Core unit tests
+              run: php tests/test-onj-core.php
+
+    plugin-check:
+        needs: build-and-lint
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/download-artifact@v4
+              with:
+                  name: open-now-japan-zip
+                  path: /tmp/plugin-artifact
+            - name: Extract built plugin ZIP
+              run: |
+                  mkdir -p ./plugin-dist
+                  unzip -q /tmp/plugin-artifact/open-now-japan.zip -d ./plugin-dist
+            - name: WordPress Plugin Check (PCP)
+              uses: WordPress/plugin-check-action@v1.1.9
+              with:
+                  build-dir: ./plugin-dist/open-now-japan
+                  exclude-checks: file_type

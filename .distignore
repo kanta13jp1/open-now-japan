@@ -1,0 +1,13 @@
+.git
+.github
+.gitignore
+.distignore
+.editorconfig
+.wordpress-org
+node_modules
+src
+tests
+package.json
+package-lock.json
+README.md
+*.zip
