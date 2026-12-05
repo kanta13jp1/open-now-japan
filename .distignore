@@ -11,3 +11,5 @@ package.json
 package-lock.json
 README.md
 *.zip
+CONTRIBUTING.md
+CODE_OF_CONDUCT.md
