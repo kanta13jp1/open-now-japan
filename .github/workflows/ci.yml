@@ -3,19 +3,47 @@ name: CI
 on:
     push:
         branches: [main]
+        paths-ignore:
+            - 'README.md'
+            - 'CONTRIBUTING.md'
+            - 'CODE_OF_CONDUCT.md'
+            - 'SECURITY.md'
+            - '.github/ISSUE_TEMPLATE/**'
+            - '.github/PULL_REQUEST_TEMPLATE.md'
+            - '.wordpress-org/**'
     pull_request:
         branches: [main]
+        paths-ignore:
+            - 'README.md'
+            - 'CONTRIBUTING.md'
+            - 'CODE_OF_CONDUCT.md'
+            - 'SECURITY.md'
+            - '.github/ISSUE_TEMPLATE/**'
+            - '.github/PULL_REQUEST_TEMPLATE.md'
+            - '.wordpress-org/**'
     workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
     build-and-lint:
         runs-on: ubuntu-latest
+        timeout-minutes: 15
         steps:
             - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
             - uses: actions/setup-node@v4
               with:
                   node-version: '22'
                   cache: 'npm'
+            - name: CI workflow contract tests
+              run: node --test .github/scripts/ci-workflow-contract.test.mjs
             - run: npm ci
             - run: npm run lint:js
             - run: npm run lint:css
@@ -25,11 +53,15 @@ jobs:
               with:
                   name: open-now-japan-zip
                   path: open-now-japan.zip
+                  retention-days: 7
 
     php-lint-and-test:
         runs-on: ubuntu-latest
+        timeout-minutes: 10
         steps:
             - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
             - uses: shivammathur/setup-php@v2
               with:
                   php-version: '8.2'
@@ -41,8 +73,14 @@ jobs:
     plugin-check:
         needs: build-and-lint
         runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+            pull-requests: write
         steps:
             - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
             - uses: actions/download-artifact@v4
               with:
                   name: open-now-japan-zip
