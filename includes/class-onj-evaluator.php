@@ -68,6 +68,10 @@ class ONJ_Evaluator {
 				continue;
 			}
 
+			if ( ! self::is_valid_ymd( $start ) || ! self::is_valid_ymd( $end ) ) {
+				continue;
+			}
+
 			if ( $end < $start ) {
 				$tmp   = $start;
 				$start = $end;
@@ -155,6 +159,34 @@ class ONJ_Evaluator {
 	}
 
 	/**
+	 * Validate a YYYY-MM-DD string against the Gregorian calendar.
+	 *
+	 * @param string $date_ymd Date string.
+	 * @return bool
+	 */
+	private static function is_valid_ymd( $date_ymd ) {
+		if ( ! is_string( $date_ymd ) || ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $date_ymd, $m ) ) {
+			return false;
+		}
+		return checkdate( (int) $m[2], (int) $m[3], (int) $m[1] );
+	}
+
+	/**
+	 * Resolve a DateTimeZone instance, falling back to Asia/Tokyo if invalid.
+	 *
+	 * @param string $tz_id Timezone identifier.
+	 * @return DateTimeZone
+	 */
+	public static function resolve_timezone( $tz_id ) {
+		$candidate = is_string( $tz_id ) && '' !== trim( $tz_id ) ? trim( $tz_id ) : 'Asia/Tokyo';
+		try {
+			return new DateTimeZone( $candidate );
+		} catch ( Exception $e ) {
+			return new DateTimeZone( 'Asia/Tokyo' );
+		}
+	}
+
+	/**
 	 * Evaluate schedule for a single calendar date (without current-minute state).
 	 *
 	 * @param array<string, mixed> $settings Normalized settings.
@@ -163,7 +195,7 @@ class ONJ_Evaluator {
 	 * @return array<string, mixed>
 	 */
 	public static function evaluate_date_schedule( $settings, $date_ymd, $lang = 'ja' ) {
-		$tz           = new DateTimeZone( ! empty( $settings['timezone'] ) ? $settings['timezone'] : 'Asia/Tokyo' );
+		$tz           = self::resolve_timezone( isset( $settings['timezone'] ) ? $settings['timezone'] : 'Asia/Tokyo' );
 		$dt           = DateTimeImmutable::createFromFormat( 'Y-m-d', $date_ymd, $tz );
 		$w            = $dt ? (int) $dt->format( 'w' ) : 0;
 		$day_key      = isset( self::$day_keys[ $w ] ) ? self::$day_keys[ $w ] : 'sun';
@@ -260,8 +292,7 @@ class ONJ_Evaluator {
 	 * @return array<string, mixed>
 	 */
 	public static function evaluate_now( $settings, $now = null ) {
-		$tz_id = ! empty( $settings['timezone'] ) ? $settings['timezone'] : 'Asia/Tokyo';
-		$tz    = new DateTimeZone( $tz_id );
+		$tz = self::resolve_timezone( isset( $settings['timezone'] ) ? $settings['timezone'] : 'Asia/Tokyo' );
 		if ( ! $now instanceof DateTimeImmutable ) {
 			$now = new DateTimeImmutable( 'now', $tz );
 		} else {
@@ -304,7 +335,7 @@ class ONJ_Evaluator {
 				'special_reason' => 'special' === $today['source'] ? $today['reason'] : '',
 				'evaluated_date' => $date_ymd,
 				'evaluated_time' => $time_hm,
-				'timezone'       => $tz_id,
+				'timezone'       => $tz->getName(),
 				'lang'           => $lang,
 			);
 		}
@@ -336,7 +367,7 @@ class ONJ_Evaluator {
 			}
 			if ( $now_min >= $open_m && $now_min < $close_m ) {
 				$active_slot_found = true;
-				if ( null !== $lo_m && $lo_m < $close_m && $now_min >= $lo_m ) {
+				if ( null !== $lo_m && $lo_m > $open_m && $lo_m < $close_m && $now_min >= $lo_m ) {
 					$state = 'last_order_passed';
 					$tone  = 'warning';
 					$badge = 'ja' === $lang ? 'L.O.終了（営業中）' : 'Last Order Passed';
@@ -347,7 +378,7 @@ class ONJ_Evaluator {
 					$state = 'open';
 					$tone  = 'open';
 					$badge = 'ja' === $lang ? '営業中' : 'Open Now';
-					if ( null !== $lo_m && $lo_m < $close_m ) {
+					if ( null !== $lo_m && $lo_m > $open_m && $lo_m < $close_m ) {
 						$detail = 'ja' === $lang
 							? sprintf( '〜%s（L.O. %s）', $slot['close'], $slot['last_order'] )
 							: sprintf( 'Until %s (L.O. %s)', $slot['close'], $slot['last_order'] );
@@ -399,7 +430,7 @@ class ONJ_Evaluator {
 			'special_reason' => 'special' === $today['source'] ? $today['reason'] : '',
 			'evaluated_date' => $date_ymd,
 			'evaluated_time' => $time_hm,
-			'timezone'       => $tz_id,
+			'timezone'       => $tz->getName(),
 			'lang'           => $lang,
 		);
 	}
@@ -412,8 +443,7 @@ class ONJ_Evaluator {
 	 * @return string
 	 */
 	public static function get_upcoming_notice( $settings, $now = null ) {
-		$tz_id = ! empty( $settings['timezone'] ) ? $settings['timezone'] : 'Asia/Tokyo';
-		$tz    = new DateTimeZone( $tz_id );
+		$tz = self::resolve_timezone( isset( $settings['timezone'] ) ? $settings['timezone'] : 'Asia/Tokyo' );
 		if ( ! $now instanceof DateTimeImmutable ) {
 			$now = new DateTimeImmutable( 'now', $tz );
 		} else {

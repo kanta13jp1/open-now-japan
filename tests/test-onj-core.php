@@ -112,5 +112,94 @@ onj_assert( 'open' === $res_sp_open['state'] && '特別営業' === $res_sp_open[
 $jsonld = ONJ_Jsonld::build_payload( $settings, 'https://example.jp/', new DateTimeImmutable( '2026-12-01 12:00:00', $tz ) );
 onj_assert( 'LocalBusiness' === $jsonld['@type'] && ! empty( $jsonld['openingHoursSpecification'] ) && ! empty( $jsonld['specialOpeningHoursSpecification'] ), 'LocalBusiness JSON-LD includes regular and specialOpeningHoursSpecification' );
 
+// 14. Special rules date validation and reversed range normalization.
+$parsed_rules = ONJ_Evaluator::parse_special_rules(
+	"2026-02-31|closed|Invalid Feb date\n" .
+	"2026-13-01|closed|Invalid month\n" .
+	"2026-02-28..2026-02-31|closed|Invalid range end\n" .
+	"2026-12-31..2026-12-29|closed|Reversed range\n" .
+	"2026-06-01|10:00-18:00|Valid single date"
+);
+onj_assert(
+	2 === count( $parsed_rules )
+		&& '2026-12-29' === $parsed_rules[0]['start']
+		&& '2026-12-31' === $parsed_rules[0]['end']
+		&& '2026-06-01' === $parsed_rules[1]['start'],
+	'parse_special_rules ignores invalid calendar dates and normalizes reversed ranges'
+);
+
+// 15. Invalid and empty timezone fallback to Asia/Tokyo without throwing.
+onj_assert( 'Asia/Tokyo' === ONJ_Evaluator::resolve_timezone( 'Invalid/Timezone' )->getName(), 'resolve_timezone falls back to Asia/Tokyo for invalid timezone' );
+onj_assert( 'Asia/Tokyo' === ONJ_Evaluator::resolve_timezone( '' )->getName(), 'resolve_timezone falls back to Asia/Tokyo for empty timezone' );
+$settings_bad_tz             = $settings;
+$settings_bad_tz['timezone'] = 'Invalid/Timezone';
+$res_bad_tz                  = ONJ_Evaluator::evaluate_now( $settings_bad_tz, new DateTimeImmutable( '2026-12-07 12:00:00', $tz ) );
+onj_assert( 'Asia/Tokyo' === $res_bad_tz['timezone'] && 'open' === $res_bad_tz['state'], 'evaluate_now falls back to Asia/Tokyo on invalid timezone' );
+$notice_bad_tz = ONJ_Evaluator::get_upcoming_notice( $settings_bad_tz, new DateTimeImmutable( '2026-12-01 12:00:00', $tz ) );
+onj_assert( '' !== $notice_bad_tz, 'get_upcoming_notice falls back to Asia/Tokyo on invalid timezone' );
+
+// 16. Misconfigured last_order <= open is ignored so slot remains open.
+$settings_bad_lo                  = $settings;
+$settings_bad_lo['weekly']['mon'] = array(
+	'closed' => false,
+	'slots'  => array(
+		array( 'open' => '11:30', 'close' => '14:30', 'last_order' => '11:00' ),
+	),
+);
+$res_bad_lo = ONJ_Evaluator::evaluate_now( $settings_bad_lo, new DateTimeImmutable( '2026-12-07 12:00:00', $tz ) );
+onj_assert( 'open' === $res_bad_lo['state'] && false === strpos( $res_bad_lo['detail_text'], 'L.O.' ), 'last_order before open keeps slot open and omits L.O.' );
+$settings_eq_lo                  = $settings;
+$settings_eq_lo['weekly']['mon'] = array(
+	'closed' => false,
+	'slots'  => array(
+		array( 'open' => '11:30', 'close' => '14:30', 'last_order' => '11:30' ),
+	),
+);
+$res_eq_lo = ONJ_Evaluator::evaluate_now( $settings_eq_lo, new DateTimeImmutable( '2026-12-07 12:00:00', $tz ) );
+onj_assert( 'open' === $res_eq_lo['state'] && false === strpos( $res_eq_lo['detail_text'], 'L.O.' ), 'last_order equal to open keeps slot open and omits L.O.' );
+
+// 17. Exact slot boundary minutes on Monday (11:30-14:30, L.O. 14:00, evening 17:30-21:00).
+$res_1129 = ONJ_Evaluator::evaluate_now( $settings, new DateTimeImmutable( '2026-12-07 11:29:00', $tz ) );
+$res_1130 = ONJ_Evaluator::evaluate_now( $settings, new DateTimeImmutable( '2026-12-07 11:30:00', $tz ) );
+$res_1400 = ONJ_Evaluator::evaluate_now( $settings, new DateTimeImmutable( '2026-12-07 14:00:00', $tz ) );
+$res_1430 = ONJ_Evaluator::evaluate_now( $settings, new DateTimeImmutable( '2026-12-07 14:30:00', $tz ) );
+onj_assert(
+	'closed_hours' === $res_1129['state']
+		&& 'open' === $res_1130['state']
+		&& 'last_order_passed' === $res_1400['state']
+		&& 'break' === $res_1430['state'],
+	'Exact boundary minutes transition cleanly (11:29/11:30/14:00/14:30)'
+);
+
+// 18. English output labels.
+$settings_en             = $settings;
+$settings_en['language'] = 'en';
+$res_en_open             = ONJ_Evaluator::evaluate_now( $settings_en, new DateTimeImmutable( '2026-12-07 12:00:00', $tz ) );
+$res_en_lo               = ONJ_Evaluator::evaluate_now( $settings_en, new DateTimeImmutable( '2026-12-07 14:15:00', $tz ) );
+$res_en_special          = ONJ_Evaluator::evaluate_now( $settings_en, new DateTimeImmutable( '2026-12-30 12:00:00', $tz ) );
+onj_assert(
+	'Open Now' === $res_en_open['badge_label']
+		&& 'Last Order Passed' === $res_en_lo['badge_label']
+		&& 'Temporary Closure' === $res_en_special['badge_label'],
+	'English language setting renders expected badge labels'
+);
+
+// 19. get_upcoming_notice covers nth-weekday, special, holiday, and empty cases.
+$notice_nth     = ONJ_Evaluator::get_upcoming_notice( $settings, new DateTimeImmutable( '2026-12-01 12:00:00', $tz ) );
+$notice_special = ONJ_Evaluator::get_upcoming_notice( $settings, new DateTimeImmutable( '2026-12-05 12:00:00', $tz ) );
+$notice_holiday = ONJ_Evaluator::get_upcoming_notice( $settings, new DateTimeImmutable( '2026-11-22 12:00:00', $tz ) );
+$settings_none                  = ONJ_Settings::get_defaults();
+$settings_none['holiday_mode']  = 'normal';
+$settings_none['nth_closures']  = array();
+$settings_none['special_rules'] = '';
+$notice_none                    = ONJ_Evaluator::get_upcoming_notice( $settings_none, new DateTimeImmutable( '2026-12-07 12:00:00', $tz ) );
+onj_assert(
+	false !== strpos( $notice_nth, '第1水曜日定休' )
+		&& false !== strpos( $notice_special, '特別営業' )
+		&& false !== strpos( $notice_holiday, '勤労感謝の日' )
+		&& '' === $notice_none,
+	'get_upcoming_notice reports nth-weekday, special, holiday, and returns empty when none exist'
+);
+
 echo "\nTotal failures: {$failures}\n";
 exit( $failures > 0 ? 1 : 0 );
